@@ -224,96 +224,111 @@
 </blockquote>
 <h1 id="CVE-2016-5195"><a href="#CVE-2016-5195" class="headerlink" title="CVE-2016-5195"></a>CVE-2016-5195</h1><p>Linux内核会维护内存中的<code>Page Cache</code>提升IO性能，读文件时直接从缓存返回、或是加载至缓存后返回，写文件时先标记Dirty Page内存，定期或满足特定条件时写回磁盘。</p>
 <p>除了常规读写，Linux还可以通过mmap系统调用将文件或设备映射至内存中，<code>MAP_SHARED</code>模式会将所映射内存的修改写回文件，<code>MAP_PRIVATE</code>模式则不会写回文件。</p>
-<p>当以MAP_PRIVATE模式映射只读文件时会经过Page Cache，对只读内存的写入行为会触发Page Fault Handler，通过Copy-on-Write复制出一个可写的新内存页。</p>
+<p>当以<code>MAP_PRIVATE</code>模式映射只读文件时会经过<code>Page Cache</code>，对只读内存的写入行为会触发Page Fault Handler，通过Copy-on-Write复制出一个可写的新内存页。</p>
 <p>同时，用户可以通过madvise系统调用向内核提供<code>MADV_DONTNEED</code>提示，内核会清理内存映射。</p>
 <h2 id="Dirty-COW"><a href="#Dirty-COW" class="headerlink" title="Dirty COW"></a>Dirty COW</h2><p><img src="/images/linux_dirtycow.png" alt="图片由AI生成"></p>
 <p>攻击者可以只读权限打开<code>/etc/passwd</code>等目标文件，通过mmap(MAP_PRIVATE)模式映射至内存，随后高并发尝试 1.向目标文件的只读内存写Payload、2.调用madvise(MADV_DONTNEED)清理该内存映射。</p>
 <p>任务1会促使Page Fault Handler执行Copy-on-Write，在完成新内存页分配之后、内容复制之前如果内核调度到了任务2，则新内存页会被清理丢弃，内核返回任务1重试。</p>
-<p>内核此前COW过程经过了<code>FOLL_WRITE</code>检查，发现是只读便不再额外标记，在后续重试时内核将缺少<code>FOLL_WRITE</code>标记的实际写行为放行，造成对只读内存的越权写入。任务1中调用的写操作，会在Page Cache中留下Dirty Page写回磁盘目标文件。</p>
+<p>内核此前COW过程经过了读写检查，发现是只读便不再额外标记，在后续重试时内核将缺少<code>FOLL_WRITE</code>标记的写行为放行，造成对只读内存的越权写入。任务1中调用的写操作，会在Page Cache中留下Dirty Page写回磁盘目标文件。</p>
 <h2 id="Patch"><a href="#Patch" class="headerlink" title="Patch"></a>Patch</h2><p><img src="/images/linux_dirtycow_patch.png"></p>
-<p>经过 4ceb5db (“Fix get_user_pages() race for write access”) 和 f33ea7f (“fix get_user_pages bug”) 的拉扯，最终在 19be0ea (mm: remove gup_flags FOLL_WRITE games from __get_user_pages()) 中通过增加 <code>FOLL_COW</code> 标记检查修复。</p>
+<p>经过 <code>4ceb5db (&quot;Fix get_user_pages() race for write access&quot;)</code> 和 <code>f33ea7f (&quot;fix get_user_pages bug&quot;)</code> 的拉扯，最终在 <code>19be0ea (mm: remove gup_flags FOLL_WRITE games from __get_user_pages())</code> 中通过增加 <code>FOLL_COW</code> 标记检查修复。</p>
 <h1 id="CVE-2019-5736"><a href="#CVE-2019-5736" class="headerlink" title="CVE-2019-5736"></a>CVE-2019-5736</h1><p><code>/proc</code>是一个挂载Linux内核数据接口的伪文件系统，<code>/proc/self</code>这个特殊软链接会解析到当前进程<code>/proc/&lt;pid&gt;</code>目录。<code>/proc/self/exe</code>指向当前进程的可执行文件路径，<code>/proc/self/fd</code>指向当前进程的文件描述符目录。</p>
 <p>runC是一个容器运行时环境，在Docker等工具中用于创建和处理运行容器相关的任务（例如docker run&#x2F;exec）。</p>
 <p><img src="/images/linux_runc.jpg"></p>
-<p>在正常流程中runC init会执行用户命令，但当容器内的程序（比如&#x2F;bin&#x2F;sh）被替换为<code>#!/proc/self/exe</code>时，runC init会创建一个自身文件在宿主机、上下文在容器内的runc进程，这个新runc进程会尝试在容器内加载<code>libseccomp.so</code>等动态链接库。</p>
+<p>在正常流程中runC init会执行用户命令，但当容器内的程序（比如&#x2F;bin&#x2F;sh）被替换为<code>#!/proc/self/exe</code>时，runC init会创建一个文件上下文在容器内的runc进程，这个新runc进程会尝试在容器内加载<code>libseccomp.so</code>等动态链接库。</p>
 <figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br></pre></td><td class="code"><pre><span class="line">$ ldd /usr/bin/runc</span><br><span class="line">        linux-vdso.so.1 (0x00007fff07bb0000)</span><br><span class="line">        libresolv.so.2 =&gt; /lib/x86_64-linux-gnu/libresolv.so.2 (0x00007fa5fbb05000)</span><br><span class="line">        libpthread.so.0 =&gt; /lib/x86_64-linux-gnu/libpthread.so.0 (0x00007fa5fbae4000)</span><br><span class="line">        libseccomp.so.2 =&gt; /lib/x86_64-linux-gnu/libseccomp.so.2 (0x00007fa5fba9b000)</span><br><span class="line">        libc.so.6 =&gt; /lib/x86_64-linux-gnu/libc.so.6 (0x00007fa5fb8db000)</span><br><span class="line">        /lib64/ld-linux-x86-64.so.2 (0x00007fa5fc4bc000)</span><br></pre></td></tr></table></figure>
 
 <p>动态链接库中可以构造<code>__attribute__((constructor))</code>函数在加载时执行，注入到新runc进程上下文中。</p>
 <p>由于进程运行期间存在<code>ETXTBSY</code>锁无法覆盖runC文件，因此先通过<code>open(&quot;/proc/self/exe&quot;, O_RDONLY)</code>获取runC文件描述符并持续尝试覆写（在进程结束后仍有效），一旦进程结束即可成功向宿主机runc注入Payload，直到下一次runc运行时被执行。</p>
 <h2 id="Patch-1"><a href="#Patch-1" class="headerlink" title="Patch"></a>Patch</h2><p><img src="/images/linux_runc_patch.png"></p>
-<p>起初runc通过完整克隆副本并设置<code>F_SEAL_WRITE</code>标记，实现了与宿主机的充分隔离修复。可随后因为runc自身较大且调用频繁导致的性能问题，不得不将逻辑调整为仍用真实宿主机文件，但作为只读fd挂载并快速umount的方式修复，这也为后续内核提权漏洞导致的容器逃逸链路埋下了伏笔。</p>
+<p>起初runc通过完整克隆副本并设置<code>F_SEAL_WRITE</code>标记，实现了与宿主机的充分隔离修复。可随后因为runc文件较大且调用频繁导致的性能问题，不得不调整逻辑为仍用真实宿主机文件，但作为只读fd挂载并快速umount的方式修复，这也为后续内核提权漏洞导致的容器逃逸链路埋下了伏笔。</p>
 <h1 id="CVE-2022-0847"><a href="#CVE-2022-0847" class="headerlink" title="CVE-2022-0847"></a>CVE-2022-0847</h1><p>管道是用于进程间通信的单向通道，Linux的<code>pipe_buffer</code>结构体包含指向内存的<code>page</code>指针、标志位等其它字段。通过<code>splice</code>系统调用可以在管道和其它文件描述符之间传递数据（零拷贝）。</p>
-<p>向管道写入1字节也会分配一个最低4KB的内存页，内核会增加<code>PIPE_BUF_FLAG_CAN_MERGE</code>标记，如果标记为1则说明内存页为自己分配的、尚有空余的内存页，可以继续追加写入。</p>
+<p>向管道写入1字节也会分配一个最低4KB的内存页，内核会增加<code>PIPE_BUF_FLAG_CAN_MERGE</code>标记，如果标记为1则说明内存页是自己分配的、尚有空余的内存页，可以继续追加写入。</p>
 <h2 id="Dirty-Pipe"><a href="#Dirty-Pipe" class="headerlink" title="Dirty Pipe"></a>Dirty Pipe</h2><p><img src="/images/linux_dirtypipe.png" alt="图片由AI生成"></p>
-<p>循环将每个pipe_buffer写满，使其均具有PIPE_BUF_FLAG_CAN_MERGE标记，随后循环读空每个pipe_buffer。由于标志位内存缺少初始化操作，此时每个pipe_buffer均被错误地标记为可追加状态。</p>
-<p>通过splice读取目标fd文件1个字节进入管道，转载Page Cache指针，即可利用可追加标记特性实现覆写。限制为不可覆盖第一个字节、不可超过page长度（4KB）。此前runc只读fd埋下的伏笔，正好可以作为适配Dirty Pipe的容器逃逸链路。</p>
+<p>循环将每个<code>pipe_buffer</code>写满，使其均具有<code>PIPE_BUF_FLAG_CAN_MERGE</code>标记，随后循环读空每个<code>pipe_buffer</code>。由于标志位内存缺少初始化操作，此时每个<code>pipe_buffer</code>均被错误地标记为可追加状态。</p>
+<p>通过<code>splice</code>读取目标fd文件1个字节进入管道，触发装载Page Cache指针，即可利用允许追加的标记特性实现覆写。限制为不可覆盖第一个字节、不可超过page长度（4KB）。此前runc只读fd埋下的伏笔，正好可以作为适配Dirty Pipe的容器逃逸链路。</p>
 <h2 id="Patch-2"><a href="#Patch-2" class="headerlink" title="Patch"></a>Patch</h2><p><img src="/images/linux_dirtypipe_patch.png"></p>
 <p>Patch非常简单，增加标志位初始化就可以修复。</p>
-<h1 id="CVE-2026-31431"><a href="#CVE-2026-31431" class="headerlink" title="CVE-2026-31431"></a>CVE-2026-31431</h1><p>Scatterlist（SGL）是一种将零散内存区域整合为虚拟连续内存的数据结构，解密运算时输入和输出数据会使用同一个SGL（In-place）。</p>
+<h1 id="CVE-2026-31431"><a href="#CVE-2026-31431" class="headerlink" title="CVE-2026-31431"></a>CVE-2026-31431</h1><p><code>Scatterlist（SGL）</code>是一种将零散内存区域整合为虚拟连续内存的数据结构，解密运算时输入和输出数据会使用同一个SGL（<code>In-place</code>）。</p>
 <p>Linux内核提供了一个加解密Socket接口<code>AF_ALG</code>，用户可以绑定AEAD（Authenticated Encryption with Associated Data）模板执行加解密，<code>authencesn</code>是其中一个用于IPSec ESP加密的模板。</p>
-<h2 id="Copy-Fail"><a href="#Copy-Fail" class="headerlink" title="Copy Fail"></a>Copy Fail</h2><p>使用AF_ALG Socket中的authencesn算法，通过splice(fd, pipe)&amp;splice(pipe, socket)载入目标文件，内核以<code>In-place</code>方式解密时（相同SGL）会将指针指向的Page Cache同时作为输入和输出区域（读写）。</p>
+<h2 id="Copy-Fail"><a href="#Copy-Fail" class="headerlink" title="Copy Fail"></a>Copy Fail</h2><p>使用<code>AF_ALG</code> Socket中的<code>authencesn</code>算法，通过<code>splice(fd, pipe)</code>&amp;<code>splice(pipe, socket)</code>载入目标文件，内核以<code>In-place</code>方式解密时使用相同SGL，会将指针指向的Page Cache同时作为输入和输出区域（允许读写）。</p>
 <figure class="highlight c"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br></pre></td><td class="code"><pre><span class="line"><span class="type">void</span> <span class="title function_">memcpy_from_sglist</span><span class="params">(<span class="type">void</span> *buf, <span class="keyword">struct</span> scatterlist *sg,</span></span><br><span class="line"><span class="params">			<span class="type">unsigned</span> <span class="type">int</span> start, <span class="type">unsigned</span> <span class="type">int</span> nbytes)</span>;</span><br><span class="line"></span><br><span class="line"><span class="type">void</span> <span class="title function_">memcpy_to_sglist</span><span class="params">(<span class="keyword">struct</span> scatterlist *sg, <span class="type">unsigned</span> <span class="type">int</span> start,</span></span><br><span class="line"><span class="params">		      <span class="type">const</span> <span class="type">void</span> *buf, <span class="type">unsigned</span> <span class="type">int</span> nbytes)</span>;</span><br><span class="line"></span><br><span class="line"><span class="type">void</span> <span class="title function_">memcpy_sglist</span><span class="params">(<span class="keyword">struct</span> scatterlist *dst, <span class="keyword">struct</span> scatterlist *src,</span></span><br><span class="line"><span class="params">		   <span class="type">unsigned</span> <span class="type">int</span> nbytes)</span>;</span><br><span class="line"></span><br><span class="line"><span class="comment">/* In new code, please use memcpy_&#123;from,to&#125;_sglist() directly instead. */</span></span><br><span class="line"><span class="type">static</span> <span class="keyword">inline</span> <span class="type">void</span> <span class="title function_">scatterwalk_map_and_copy</span><span class="params">(<span class="type">void</span> *buf, <span class="keyword">struct</span> scatterlist *sg,</span></span><br><span class="line"><span class="params">					    <span class="type">unsigned</span> <span class="type">int</span> start,</span></span><br><span class="line"><span class="params">					    <span class="type">unsigned</span> <span class="type">int</span> nbytes, <span class="type">int</span> out)</span></span><br><span class="line">&#123;</span><br><span class="line">	<span class="keyword">if</span> (out)</span><br><span class="line">		memcpy_to_sglist(sg, start, buf, nbytes);</span><br><span class="line">	<span class="keyword">else</span></span><br><span class="line">		memcpy_from_sglist(buf, sg, start, nbytes);</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
 
 <figure class="highlight c"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br></pre></td><td class="code"><pre><span class="line"><span class="type">static</span> <span class="type">int</span> <span class="title function_">crypto_authenc_esn_genicv</span><span class="params">(<span class="keyword">struct</span> aead_request *req,</span></span><br><span class="line"><span class="params">				     <span class="type">unsigned</span> <span class="type">int</span> flags)</span></span><br><span class="line">&#123;</span><br><span class="line">	<span class="class"><span class="keyword">struct</span> <span class="title">crypto_aead</span> *<span class="title">authenc_esn</span> =</span> crypto_aead_reqtfm(req);</span><br><span class="line">	<span class="class"><span class="keyword">struct</span> <span class="title">authenc_esn_request_ctx</span> *<span class="title">areq_ctx</span> =</span> aead_request_ctx(req);</span><br><span class="line">	<span class="class"><span class="keyword">struct</span> <span class="title">crypto_authenc_esn_ctx</span> *<span class="title">ctx</span> =</span> crypto_aead_ctx(authenc_esn);</span><br><span class="line">	<span class="class"><span class="keyword">struct</span> <span class="title">crypto_ahash</span> *<span class="title">auth</span> =</span> ctx-&gt;auth;</span><br><span class="line">	u8 *hash = areq_ctx-&gt;tail;</span><br><span class="line">	<span class="class"><span class="keyword">struct</span> <span class="title">ahash_request</span> *<span class="title">ahreq</span> =</span> (<span class="type">void</span> *)(areq_ctx-&gt;tail + ctx-&gt;reqoff);</span><br><span class="line">	<span class="type">unsigned</span> <span class="type">int</span> authsize = crypto_aead_authsize(authenc_esn);</span><br><span class="line">	<span class="type">unsigned</span> <span class="type">int</span> assoclen = req-&gt;assoclen;</span><br><span class="line">	<span class="type">unsigned</span> <span class="type">int</span> cryptlen = req-&gt;cryptlen;</span><br><span class="line">	<span class="class"><span class="keyword">struct</span> <span class="title">scatterlist</span> *<span class="title">dst</span> =</span> req-&gt;dst;</span><br><span class="line">	u32 tmp[<span class="number">2</span>];</span><br><span class="line"></span><br><span class="line">	<span class="keyword">if</span> (!authsize)</span><br><span class="line">		<span class="keyword">return</span> <span class="number">0</span>;</span><br><span class="line"></span><br><span class="line">	<span class="comment">/* Move high-order bits of sequence number to the end. */</span></span><br><span class="line">	scatterwalk_map_and_copy(tmp, dst, <span class="number">0</span>, <span class="number">8</span>, <span class="number">0</span>);                           <span class="comment">// read AAD bytes 0–7</span></span><br><span class="line">	scatterwalk_map_and_copy(tmp, dst, <span class="number">4</span>, <span class="number">4</span>, <span class="number">1</span>);                           <span class="comment">// overwrite dst[4..7] with seqno_hi</span></span><br><span class="line">	scatterwalk_map_and_copy(tmp + <span class="number">1</span>, dst, assoclen + cryptlen, <span class="number">4</span>, <span class="number">1</span>);     <span class="comment">// write seqno_lo after the tag</span></span><br></pre></td></tr></table></figure>
 
-<p>authencesn算法会使用缓冲区边界外的4字节作为临时存储区，于是用户可控的Payload（seqno_lo）在<code>In-place</code>机制中获得了Page Cache的4字节写权限，循环偏移写入4*N字节后实现完整Shellcode覆写。</p>
-<h2 id="Container-Escape"><a href="#Container-Escape" class="headerlink" title="Container Escape"></a>Container Escape</h2><p>前面铺垫了那么多醋，都是为了包这碟饺子。但由于众所周知的原因PoC有点敏感，因此分享一些和大佬们分析和验证过的思路&amp;案例，相信大家结合上文&amp;善用AI&amp;参考链接&amp;联网搜索可以很快构造出来。</p>
+<p><code>authencesn</code>算法会使用缓冲区边界外的4字节作为临时存储区，于是用户可控的Payload（seqno_lo）在<code>In-place</code>机制中获得了Page Cache的4字节写权限，循环偏移写入4*N字节后实现完整Shellcode覆写。</p>
+<h2 id="Container-Escape"><a href="#Container-Escape" class="headerlink" title="Container Escape"></a>Container Escape</h2><p>前面铺垫了那么多醋，都是为了包这碟饺子。由于众所周知的原因PoC有点敏感，因此分享一些和大佬们分析和验证过的思路&amp;案例，相信大家结合上文&amp;善用AI&amp;参考链接&amp;联网搜索可以很快构造出来。</p>
 <ul>
 <li>在此类内核提权漏洞下，容器逃逸的核心围绕可获取到的宿主机fd展开。runc、ipset、nvidia-container-toolkit等程序会成为Payload的良好载体，其自身特性并不依赖主动挂载路径或是历史漏洞</li>
 <li>程序的触发不一定需要人工被动交互，产品的功能接口、守护进程、计划任务等都可以成为触发点</li>
 <li>runc卡在<code>0a8e411</code>和<code>16612d7</code>之间的版本或许会逃逸不成功，版本比较老了待验证</li>
 </ul>
 <h2 id="Patch-3"><a href="#Patch-3" class="headerlink" title="Patch"></a>Patch</h2><p><img src="/images/linux_copyfail_patch.png"></p>
-<p>补丁看起来没选择修复authencesn的OOB，还是回滚了In-place优化。</p>
-<h1 id="Last-Word"><a href="#Last-Word" class="headerlink" title="Last Word"></a>Last Word</h1><p>不管是Linux内核还是runC，都在业务、安全、性能三角中艰难地寻求着平衡。Dirty Pipe、Copy Fail的多个优化MR单独看都很正常，自动化审计需要注意整体架构和单点功能变化导致的全局影响。</p>
+<p>补丁看起来没选择修复authencesn的OOB，而是回滚了<code>In-place</code>优化，让输入输出不再使用相同Scatterlist。</p>
+<h1 id="Last-Word"><a href="#Last-Word" class="headerlink" title="Last Word"></a>Last Word</h1><p>从合订本可以看出不管是Linux内核还是runC，都在业务、安全、性能三角中艰难地寻求着平衡。Dirty Pipe、Copy Fail的多个优化MR单独看都很正常，对于AI自动化审计需要关注整体架构和单点功能变化导致的全局影响。</p>
 <h1 id="Reference"><a href="#Reference" class="headerlink" title="Reference"></a>Reference</h1><blockquote>
 <p>感谢chrisju、c0ss4ck、xkaneiki、yangyue、Danny-Wei等大佬们的帮助</p>
 </blockquote>
-<p><a target="_blank" rel="noopener" href="https://github.com/torvalds/linux/commit/4ceb5db9757aaeadcf8fbbf97d76bd42aa4df0d6">https://github.com/torvalds/linux/commit/4ceb5db9757aaeadcf8fbbf97d76bd42aa4df0d6</a></p>
-<p><a target="_blank" rel="noopener" href="https://github.com/torvalds/linux/commit/abf09bed3cceadd809f0356065c2ada6cee90d4a">https://github.com/torvalds/linux/commit/abf09bed3cceadd809f0356065c2ada6cee90d4a</a></p>
-<p><a target="_blank" rel="noopener" href="https://github.com/torvalds/linux/commit/19be0eaffa3ac7d8eb6784ad9bdbc7d67ed8e619">https://github.com/torvalds/linux/commit/19be0eaffa3ac7d8eb6784ad9bdbc7d67ed8e619</a></p>
-<p><a target="_blank" rel="noopener" href="https://github.com/opencontainers/runc/commit/0a8e4117e7f715d5fbeef398405813ce8e88558b">https://github.com/opencontainers/runc/commit/0a8e4117e7f715d5fbeef398405813ce8e88558b</a></p>
-<p><a target="_blank" rel="noopener" href="https://github.com/opencontainers/runc/commit/16612d74de5f84977e50a9c8ead7f0e9e13b8628">https://github.com/opencontainers/runc/commit/16612d74de5f84977e50a9c8ead7f0e9e13b8628</a></p>
-<p><a target="_blank" rel="noopener" href="https://github.com/opencontainers/runc/issues/1980">https://github.com/opencontainers/runc/issues/1980</a></p>
-<p><a target="_blank" rel="noopener" href="https://github.com/opencontainers/runc/pull/1984">https://github.com/opencontainers/runc/pull/1984</a></p>
-<p><a target="_blank" rel="noopener" href="https://github.com/opencontainers/runc/issues/3422">https://github.com/opencontainers/runc/issues/3422</a></p>
-<p><a target="_blank" rel="noopener" href="https://github.com/torvalds/linux/commit/241699cd72a8489c9446ae3910ddd243e9b9061b">https://github.com/torvalds/linux/commit/241699cd72a8489c9446ae3910ddd243e9b9061b</a></p>
-<p><a target="_blank" rel="noopener" href="https://github.com/torvalds/linux/commit/f6dd975583bd8ce088400648fd9819e4691c8958">https://github.com/torvalds/linux/commit/f6dd975583bd8ce088400648fd9819e4691c8958</a></p>
-<p><a target="_blank" rel="noopener" href="https://github.com/torvalds/linux/commit/9d2231c5d74e13b2a0546fee6737ee4446017903">https://github.com/torvalds/linux/commit/9d2231c5d74e13b2a0546fee6737ee4446017903</a></p>
-<p><a target="_blank" rel="noopener" href="https://github.com/torvalds/linux/commit/a664bf3d603dc3bdcf9ae47cc21e0daec706d7a5">https://github.com/torvalds/linux/commit/a664bf3d603dc3bdcf9ae47cc21e0daec706d7a5</a></p>
-<p><a target="_blank" rel="noopener" href="https://github.com/NVIDIA/nvidia-container-toolkit/blob/main/pkg/nvcdi/driver-wsl.go">https://github.com/NVIDIA/nvidia-container-toolkit/blob/main/pkg/nvcdi/driver-wsl.go</a></p>
-<p><a target="_blank" rel="noopener" href="https://github.com/q3k/cve-2019-5736-poc">https://github.com/q3k/cve-2019-5736-poc</a></p>
-<p><a target="_blank" rel="noopener" href="https://github.com/twistlock/RunC-CVE-2019-5736">https://github.com/twistlock/RunC-CVE-2019-5736</a></p>
-<p><a target="_blank" rel="noopener" href="https://github.com/DataDog/security-labs-pocs/blob/main/proof-of-concept-exploits/dirtypipe-container-breakout/">https://github.com/DataDog/security-labs-pocs/blob/main/proof-of-concept-exploits/dirtypipe-container-breakout/</a></p>
-<p><a target="_blank" rel="noopener" href="https://github.com/theori-io/copy-fail-CVE-2026-31431">https://github.com/theori-io/copy-fail-CVE-2026-31431</a></p>
-<p><a target="_blank" rel="noopener" href="https://github.com/Percivalll/Copy-Fail-CVE-2026-31431-Kubernetes-PoC">https://github.com/Percivalll/Copy-Fail-CVE-2026-31431-Kubernetes-PoC</a></p>
-<p><a target="_blank" rel="noopener" href="https://github.com/dirtycow/dirtycow.github.io/wiki/VulnerabilityDetails">https://github.com/dirtycow/dirtycow.github.io/wiki/VulnerabilityDetails</a></p>
-<p><a target="_blank" rel="noopener" href="https://blog.dragonsector.pl/2019/02/cve-2019-5736-escape-from-docker-and.html">https://blog.dragonsector.pl/2019/02/cve-2019-5736-escape-from-docker-and.html</a></p>
-<p><a target="_blank" rel="noopener" href="https://unit42.paloaltonetworks.com/breaking-docker-via-runc-explaining-cve-2019-5736/">https://unit42.paloaltonetworks.com/breaking-docker-via-runc-explaining-cve-2019-5736/</a></p>
-<p><a target="_blank" rel="noopener" href="https://unit42.paloaltonetworks.com/docker-patched-the-most-severe-copy-vulnerability-to-date-with-cve-2019-14271/">https://unit42.paloaltonetworks.com/docker-patched-the-most-severe-copy-vulnerability-to-date-with-cve-2019-14271/</a></p>
-<p><a target="_blank" rel="noopener" href="https://bestwing.me/CVE-2020-15257-anaylysis.html">https://bestwing.me/CVE-2020-15257-anaylysis.html</a></p>
-<p><a target="_blank" rel="noopener" href="https://dirtypipe.cm4all.com/">https://dirtypipe.cm4all.com/</a></p>
-<p><a target="_blank" rel="noopener" href="https://www.anquanke.com/post/id/270067">https://www.anquanke.com/post/id/270067</a></p>
-<p><a target="_blank" rel="noopener" href="https://securitylabs.datadoghq.com/articles/dirty-pipe-container-escape-poc/">https://securitylabs.datadoghq.com/articles/dirty-pipe-container-escape-poc/</a></p>
-<p><a target="_blank" rel="noopener" href="https://bestwing.me/CVE-2024-21626-container-escape.html">https://bestwing.me/CVE-2024-21626-container-escape.html</a></p>
-<p><a target="_blank" rel="noopener" href="https://xint.io/blog/copy-fail-linux-distributions">https://xint.io/blog/copy-fail-linux-distributions</a></p>
-<p><a target="_blank" rel="noopener" href="https://en.wikipedia.org/wiki/Shebang_(Unix)">https://en.wikipedia.org/wiki/Shebang_(Unix)</a></p>
-<p><a target="_blank" rel="noopener" href="https://en.wikipedia.org/wiki/Page_cache">https://en.wikipedia.org/wiki/Page_cache</a></p>
-<p><a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/mmap.2.html">https://man7.org/linux/man-pages/man2/mmap.2.html</a></p>
-<p><a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/madvise.2.html">https://man7.org/linux/man-pages/man2/madvise.2.html</a></p>
-<p><a target="_blank" rel="noopener" href="https://docs.kernel.org/core-api/mm-api.html">https://docs.kernel.org/core-api/mm-api.html</a></p>
-<p><a target="_blank" rel="noopener" href="http://man7.org/linux/man-pages/man7/capabilities.7.html">http://man7.org/linux/man-pages/man7/capabilities.7.html</a></p>
-<p><a target="_blank" rel="noopener" href="http://man7.org/linux/man-pages/man2/seccomp.2.html">http://man7.org/linux/man-pages/man2/seccomp.2.html</a></p>
-<p><a target="_blank" rel="noopener" href="http://man7.org/linux/man-pages/man7/namespaces.7.html">http://man7.org/linux/man-pages/man7/namespaces.7.html</a></p>
-<p><a target="_blank" rel="noopener" href="http://man7.org/linux/man-pages/man7/cgroups.7.html">http://man7.org/linux/man-pages/man7/cgroups.7.html</a></p>
-<p><a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/open.2.html">https://man7.org/linux/man-pages/man2/open.2.html</a></p>
-<p><a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man5/proc.5.html">https://man7.org/linux/man-pages/man5/proc.5.html</a></p>
-<p><a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/memfd_create.2.html">https://man7.org/linux/man-pages/man2/memfd_create.2.html</a></p>
-<p><a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/pipe.2.html">https://man7.org/linux/man-pages/man2/pipe.2.html</a></p>
-<p><a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/splice.2.html">https://man7.org/linux/man-pages/man2/splice.2.html</a></p>
-<p><a target="_blank" rel="noopener" href="https://www.kernel.org/doc/html/v6.1/crypto/userspace-if.html">https://www.kernel.org/doc/html/v6.1/crypto/userspace-if.html</a></p>
-<p><a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/setuid.2.html">https://man7.org/linux/man-pages/man2/setuid.2.html</a></p>
-<p><a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man5/passwd.5.html">https://man7.org/linux/man-pages/man5/passwd.5.html</a></p>
+<ol>
+<li><p><a target="_blank" rel="noopener" href="https://github.com/q3k/cve-2019-5736-poc">https://github.com/q3k/cve-2019-5736-poc</a></p>
+</li>
+<li><p><a target="_blank" rel="noopener" href="https://github.com/twistlock/RunC-CVE-2019-5736">https://github.com/twistlock/RunC-CVE-2019-5736</a></p>
+</li>
+<li><p><a target="_blank" rel="noopener" href="https://github.com/DataDog/security-labs-pocs/blob/main/proof-of-concept-exploits/dirtypipe-container-breakout/">https://github.com/DataDog/security-labs-pocs/blob/main/proof-of-concept-exploits/dirtypipe-container-breakout/</a></p>
+</li>
+<li><p><a target="_blank" rel="noopener" href="https://github.com/theori-io/copy-fail-CVE-2026-31431">https://github.com/theori-io/copy-fail-CVE-2026-31431</a></p>
+</li>
+<li><p><a target="_blank" rel="noopener" href="https://github.com/Percivalll/Copy-Fail-CVE-2026-31431-Kubernetes-PoC">https://github.com/Percivalll/Copy-Fail-CVE-2026-31431-Kubernetes-PoC</a></p>
+</li>
+<li><p><a target="_blank" rel="noopener" href="https://github.com/dirtycow/dirtycow.github.io/wiki/VulnerabilityDetails">https://github.com/dirtycow/dirtycow.github.io/wiki/VulnerabilityDetails</a></p>
+</li>
+<li><p><a target="_blank" rel="noopener" href="https://blog.dragonsector.pl/2019/02/cve-2019-5736-escape-from-docker-and.html">https://blog.dragonsector.pl/2019/02/cve-2019-5736-escape-from-docker-and.html</a></p>
+</li>
+<li><p><a target="_blank" rel="noopener" href="https://unit42.paloaltonetworks.com/breaking-docker-via-runc-explaining-cve-2019-5736/">https://unit42.paloaltonetworks.com/breaking-docker-via-runc-explaining-cve-2019-5736/</a></p>
+</li>
+<li><p><a target="_blank" rel="noopener" href="https://unit42.paloaltonetworks.com/docker-patched-the-most-severe-copy-vulnerability-to-date-with-cve-2019-14271/">https://unit42.paloaltonetworks.com/docker-patched-the-most-severe-copy-vulnerability-to-date-with-cve-2019-14271/</a></p>
+</li>
+<li><p><a target="_blank" rel="noopener" href="https://bestwing.me/CVE-2020-15257-anaylysis.html">https://bestwing.me/CVE-2020-15257-anaylysis.html</a></p>
+</li>
+<li><p><a target="_blank" rel="noopener" href="https://dirtypipe.cm4all.com/">https://dirtypipe.cm4all.com/</a></p>
+</li>
+<li><p><a target="_blank" rel="noopener" href="https://www.anquanke.com/post/id/270067">https://www.anquanke.com/post/id/270067</a></p>
+</li>
+<li><p><a target="_blank" rel="noopener" href="https://securitylabs.datadoghq.com/articles/dirty-pipe-container-escape-poc/">https://securitylabs.datadoghq.com/articles/dirty-pipe-container-escape-poc/</a></p>
+</li>
+<li><p><a target="_blank" rel="noopener" href="https://bestwing.me/CVE-2024-21626-container-escape.html">https://bestwing.me/CVE-2024-21626-container-escape.html</a></p>
+</li>
+<li><p><a target="_blank" rel="noopener" href="https://xint.io/blog/copy-fail-linux-distributions">https://xint.io/blog/copy-fail-linux-distributions</a></p>
+</li>
+<li><p><a target="_blank" rel="noopener" href="https://docs.kernel.org/core-api/mm-api.html">https://docs.kernel.org/core-api/mm-api.html</a></p>
+</li>
+<li><p><a target="_blank" rel="noopener" href="https://github.com/torvalds/linux/commit/4ceb5db9757aaeadcf8fbbf97d76bd42aa4df0d6">https://github.com/torvalds/linux/commit/4ceb5db9757aaeadcf8fbbf97d76bd42aa4df0d6</a></p>
+</li>
+<li><p><a target="_blank" rel="noopener" href="https://github.com/torvalds/linux/commit/abf09bed3cceadd809f0356065c2ada6cee90d4a">https://github.com/torvalds/linux/commit/abf09bed3cceadd809f0356065c2ada6cee90d4a</a></p>
+</li>
+<li><p><a target="_blank" rel="noopener" href="https://github.com/torvalds/linux/commit/19be0eaffa3ac7d8eb6784ad9bdbc7d67ed8e619">https://github.com/torvalds/linux/commit/19be0eaffa3ac7d8eb6784ad9bdbc7d67ed8e619</a></p>
+</li>
+<li><p><a target="_blank" rel="noopener" href="https://github.com/opencontainers/runc/commit/0a8e4117e7f715d5fbeef398405813ce8e88558b">https://github.com/opencontainers/runc/commit/0a8e4117e7f715d5fbeef398405813ce8e88558b</a></p>
+</li>
+<li><p><a target="_blank" rel="noopener" href="https://github.com/opencontainers/runc/commit/16612d74de5f84977e50a9c8ead7f0e9e13b8628">https://github.com/opencontainers/runc/commit/16612d74de5f84977e50a9c8ead7f0e9e13b8628</a></p>
+</li>
+<li><p><a target="_blank" rel="noopener" href="https://github.com/opencontainers/runc/issues/1980">https://github.com/opencontainers/runc/issues/1980</a></p>
+</li>
+<li><p><a target="_blank" rel="noopener" href="https://github.com/opencontainers/runc/pull/1984">https://github.com/opencontainers/runc/pull/1984</a></p>
+</li>
+<li><p><a target="_blank" rel="noopener" href="https://github.com/opencontainers/runc/issues/3422">https://github.com/opencontainers/runc/issues/3422</a></p>
+</li>
+<li><p><a target="_blank" rel="noopener" href="https://github.com/torvalds/linux/commit/241699cd72a8489c9446ae3910ddd243e9b9061b">https://github.com/torvalds/linux/commit/241699cd72a8489c9446ae3910ddd243e9b9061b</a></p>
+</li>
+<li><p><a target="_blank" rel="noopener" href="https://github.com/torvalds/linux/commit/f6dd975583bd8ce088400648fd9819e4691c8958">https://github.com/torvalds/linux/commit/f6dd975583bd8ce088400648fd9819e4691c8958</a></p>
+</li>
+<li><p><a target="_blank" rel="noopener" href="https://github.com/torvalds/linux/commit/9d2231c5d74e13b2a0546fee6737ee4446017903">https://github.com/torvalds/linux/commit/9d2231c5d74e13b2a0546fee6737ee4446017903</a> </p>
+</li>
+<li><p><a target="_blank" rel="noopener" href="https://github.com/torvalds/linux/commit/a664bf3d603dc3bdcf9ae47cc21e0daec706d7a5">https://github.com/torvalds/linux/commit/a664bf3d603dc3bdcf9ae47cc21e0daec706d7a5</a></p>
+</li>
+<li><p><a target="_blank" rel="noopener" href="https://github.com/NVIDIA/nvidia-container-toolkit/blob/main/pkg/nvcdi/driver-wsl.go">https://github.com/NVIDIA/nvidia-container-toolkit/blob/main/pkg/nvcdi/driver-wsl.go</a></p>
+</li>
+</ol>
 
     
   </div>
