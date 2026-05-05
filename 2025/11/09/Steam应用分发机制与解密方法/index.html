@@ -30,7 +30,7 @@
 
 <!-- Website rss -->
 
-<link rel="alternate" href="/default" title="hosch3n" >
+<link rel="alternate" href="/atom.xml" title="hosch3n" type="application/atom+xml">
 
 
 <!-- Website favicon -->
@@ -82,7 +82,7 @@
   
   <title>Steam应用分发机制与解密方法 - hosch3n</title>
 
-<meta name="generator" content="Hexo 7.3.0"></head>
+<meta name="generator" content="Hexo 8.1.1"></head>
 
 <body>
   <div class="scrollPercentage"></div>
@@ -228,7 +228,7 @@
 <h2 id="DLC-ID"><a href="#DLC-ID" class="headerlink" title="DLC ID"></a>DLC ID</h2><p>DLC分为跟随主体的<code>Depots</code>和与主体关联但独立分组的<code>Depots</code>两类，可以通过Steam官网或客户端关联搜索，也可以在steamdb.info的Depots、Related Apps中查询。</p>
 <figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment"># DLCs</span></span><br><span class="line">https://steamdb.info/app/2807960/dlc/</span><br><span class="line"><span class="comment"># Related Apps</span></span><br><span class="line">https://steamdb.info/app/2807960/linked/</span><br></pre></td></tr></table></figure>
 
-<h2 id="Depot-ID"><a href="#Depot-ID" class="headerlink" title="Depot ID"></a>Depot ID</h2><p>主体或DLC可能存在多个Depot，用于区分不同操作系统、语言包的程序和资源文件组。每个Depot中会存在一个或多个文件清单（Manifests），App已安装的Depot和相应manifest信息记录在<code>Steam\steamapps\appmanifest_&#123;App ID&#125;.acf</code>，清单文件具有唯一的<code>Manifest ID</code>，使用<code>&#123;Depot ID&#125;_&#123;Manifest ID&#125;.manifest</code>的文件名格式。</p>
+<h2 id="Depot-ID"><a href="#Depot-ID" class="headerlink" title="Depot ID"></a>Depot ID</h2><p>主体或DLC可能存在多个Depot，用于区分不同操作系统、语言包的程序和资源文件组。每个Depot中会存在一个或多个文件清单（Manifests），App已安装的Depot和相应manifest信息记录在<code>Steam\steamapps\appmanifest_{App ID}.acf</code>，清单文件具有唯一的<code>Manifest ID</code>，使用<code>{Depot ID}_{Manifest ID}.manifest</code>的文件名格式。</p>
 <figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment"># Steam Console (Steam.exe -console / Steam://nav/console)</span></span><br><span class="line">app_info_print 3167020</span><br><span class="line"><span class="comment"># steamdb</span></span><br><span class="line">https://steamdb.info/depot/3167021/manifests/</span><br><span class="line"></span><br><span class="line"><span class="comment"># appmanifest_3167020.acf</span></span><br><span class="line">3167021_2300087279900170974.manifest</span><br></pre></td></tr></table></figure>
 
 <p>向Steam提供manifest清单及Depot相应的<code>DecryptionKey</code>即可获取Depot中的各个具体的程序和资源文件，DecryptionKey被记录在<code>Steam\config\config.vdf #InstallConfigStore/Software/Valve/Steam/depots</code>字段中。</p>
@@ -244,7 +244,7 @@
 
 <p>离线模式下载后解锁还是依赖先登录共享账号，而将各个账号的整套Application-Depots-Manifests-DecryptionKey收集起来，便可实现比账号更细粒度的资源分发。进一步将下载并加入Steam数据库的动作lua脚本化，便是基于SteamTools实现的一键拖放清单入库。</p>
 <h1 id="Denuvo-DRM"><a href="#Denuvo-DRM" class="headerlink" title="Denuvo DRM"></a>Denuvo DRM</h1><p>Denuvo DRM就是俗称的D加密，上文中的Goldberg Steam Emulator和SteamTools可以绕过Steam DRM检查，于是Denuvo等第三方DRM应需而生，提供用于保护Steam DRM的反破解能力。可在<a target="_blank" rel="noopener" href="https://store.steampowered.com/curator/26095454-Denuvo-Games/">Denuvo Watch</a>查看采用该保护方案的游戏。</p>
-<p>Denuvo会在应用初次启动时收集硬件、驱动和操作系统的关键信息，经过暂不明确的算法处理后与Steam的账号及应用元数据组合生成一个xml，并将base64编码后的xml发送至服务器，服务器会根据上传信息生成与运行环境和账号应用配套的<code>Token</code>下发（通常限制每天仅可生成五次），下发后的Token存储在<code>Steam\userdata\&#123;Friend Code&#125;\&#123;App ID&#125;\&#123;Token ID&#125;</code>文件中。</p>
+<p>Denuvo会在应用初次启动时收集硬件、驱动和操作系统的关键信息，经过暂不明确的算法处理后与Steam的账号及应用元数据组合生成一个xml，并将base64编码后的xml发送至服务器，服务器会根据上传信息生成与运行环境和账号应用配套的<code>Token</code>下发（通常限制每天仅可生成五次），下发后的Token存储在<code>Steam\userdata\{Friend Code}\{App ID}\{Token ID}</code>文件中。</p>
 <p>应用再次启动时若检测Token文件未因运行环境或游戏版本更新而失效，则应用在运行过程中会利用Token和运行环境信息，解密出程序正常运行所需的指令地址。否则校验不通过或错误指令地址会导致程序退出或崩溃。该过程涉及对<code>KUSER_SHARED_DATA</code>、<code>CPUID</code>、<code>PEB</code>信息的采集和对<code>ntdll</code>、<code>SYSCALL</code>的调用，以及对程序的CRC校验和虚拟机指令运算。参见<a target="_blank" rel="noopener" href="https://connorjaydunn.github.io/blog/posts/denuvo-analysis/">Denuvo Analysis</a>。</p>
 <h2 id="离线模式-1"><a href="#离线模式-1" class="headerlink" title="离线模式"></a>离线模式</h2><p>与Steam账号的离线模式逻辑相同，可以使用共享账号&#x2F;出租账号初次联网生成Token后保持离线运行，完全遵循正常验证逻辑。同样存在多账号切换不便、无法更新的问题，其中多账号切换问题可利用Goldberg Steam Emulator的<code>steamclient_loader</code>或SteamTools授权功能，向受Denuvo保护的程序提供原账号ID解决，只是一种对离线功能的优化算不上真正意义的绕过。</p>
 <h2 id="动态绕过"><a href="#动态绕过" class="headerlink" title="动态绕过"></a>动态绕过</h2><p>Denuvo实现的保护最终是让程序在有限的运行环境中使用（比如限制了每天生成五次Token），如果能劫持向程序提供的运行环境信息，使其在多个不同运行环境中都误以为是同一个固定的运行环境，则可打破对次数的限制，当然这种动态劫持也可以补丁的方式固化。参见<a target="_blank" rel="noopener" href="https://momo5502.com/slides/denuvo/">Reverse Engineering Denuvo in Hogwarts Legacy</a>。</p>
@@ -403,7 +403,6 @@
   
 
   
-  
   <a href="/atom.xml" class="iconfont icon-rss" title="rss"></a>
   
 </div>
@@ -417,7 +416,7 @@
   <span class="division">|</span>
   <span class="theme-info">
     Theme -
-    <a class="theme-link" target="_blank" rel="noopener" href="https://github.com/zeed-w-beez/hexo-theme-even">Even</a>
+    <a class="theme-link" target="_blank" rel="noopener" href="https://github.com/ahonn/hexo-theme-even">Even</a>
   </span>
   <span class="division">|</span>
   <span class="hosting-info">
