@@ -10,7 +10,7 @@
   <link href="https://hosch3n.github.io/atom.xml" rel="self"/>
   <rights>All rights reserved 2026, hosch3n</rights>
   <title>hosch3n</title>
-  <updated>2026-05-05T00:29:55.334Z</updated>
+  <updated>2026-05-10T18:36:02.507Z</updated>
   <entry>
     <author>
       <name>hosch3n</name>
@@ -19,6 +19,32 @@
     <category term="Linux Kernel" scheme="https://hosch3n.github.io/tags/Linux-Kernel/"/>
     <category term="Privilege Escalation" scheme="https://hosch3n.github.io/tags/Privilege-Escalation/"/>
     <category term="Container Escape" scheme="https://hosch3n.github.io/tags/Container-Escape/"/>
+    <category term="RunC" scheme="https://hosch3n.github.io/tags/RunC/"/>
+    <category term="Dirty Frag" scheme="https://hosch3n.github.io/tags/Dirty-Frag/"/>
+    <id>https://hosch3n.github.io/2026/05/10/DirtyFrag%E5%86%85%E6%A0%B8%E6%8F%90%E6%9D%83%E4%B8%8E%E5%AE%B9%E5%99%A8%E9%80%83%E9%80%B8%E9%80%94%E5%BE%84/</id>
+    <link href="https://hosch3n.github.io/2026/05/10/DirtyFrag%E5%86%85%E6%A0%B8%E6%8F%90%E6%9D%83%E4%B8%8E%E5%AE%B9%E5%99%A8%E9%80%83%E9%80%B8%E9%80%94%E5%BE%84/"/>
+    <published>2026-05-10T14:32:51.000Z</published>
+    <summary>
+      <![CDATA[<blockquote>
+<p>Electric Boogaloo是一个续集烂片的梗，《Copy Fail 2: Electric Boogaloo》就是指DirtyFrag</p>
+</blockquote>
+<p><img]]>
+    </summary>
+    <title>DirtyFrag内核提权与容器逃逸途径</title>
+    <updated>2026-05-10T18:36:02.507Z</updated>
+  </entry>
+  <entry>
+    <author>
+      <name>hosch3n</name>
+    </author>
+    <category term="System" scheme="https://hosch3n.github.io/categories/System/"/>
+    <category term="Linux Kernel" scheme="https://hosch3n.github.io/tags/Linux-Kernel/"/>
+    <category term="Privilege Escalation" scheme="https://hosch3n.github.io/tags/Privilege-Escalation/"/>
+    <category term="Container Escape" scheme="https://hosch3n.github.io/tags/Container-Escape/"/>
+    <category term="RunC" scheme="https://hosch3n.github.io/tags/RunC/"/>
+    <category term="Dirty COW" scheme="https://hosch3n.github.io/tags/Dirty-COW/"/>
+    <category term="Dirty Pipe" scheme="https://hosch3n.github.io/tags/Dirty-Pipe/"/>
+    <category term="Copy Fail" scheme="https://hosch3n.github.io/tags/Copy-Fail/"/>
     <id>https://hosch3n.github.io/2026/05/04/Linux%E5%86%85%E6%A0%B8%E6%8F%90%E6%9D%83%E4%B8%8E%E5%AE%B9%E5%99%A8%E9%80%83%E9%80%B8%E9%80%94%E5%BE%84/</id>
     <link href="https://hosch3n.github.io/2026/05/04/Linux%E5%86%85%E6%A0%B8%E6%8F%90%E6%9D%83%E4%B8%8E%E5%AE%B9%E5%99%A8%E9%80%83%E9%80%B8%E9%80%94%E5%BE%84/"/>
     <published>2026-05-04T11:33:37.000Z</published>
@@ -29,7 +55,7 @@
 <h1 id="CVE-2016-5195"><a]]>
     </summary>
     <title>Linux内核提权与容器逃逸途径</title>
-    <updated>2026-05-05T00:29:55.334Z</updated>
+    <updated>2026-05-10T14:42:21.965Z</updated>
   </entry>
   <entry>
     <author>

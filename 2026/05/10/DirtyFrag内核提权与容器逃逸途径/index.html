@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="zh">
+
+<head>
+  <!-- Website mata -->
+<meta charset="UTF-8" />
+<meta http-equiv="X-UA-Compatible" content="IE=edge" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+
+<!-- Disable transformation -->
+<meta http-equiv="Cache-Control" content="no-transform" />
+<meta http-equiv="Cache-Control" content="no-siteapp" />
+
+<meta name="theme-color" content="#f8f5ec" />
+<meta name="msapplication-navbutton-color" content="#f8f5ec">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="#f8f5ec">
+
+<!-- Website description -->
+
+<meta name="description" content="DirtyFrag内核提权与容器逃逸途径" />
+
+
+<!-- Website keywords -->
+
+<meta name="keywords" content="cyber,security,research,vulnerability,analyze" />
+
+
+
+
+<!-- Website rss -->
+
+<link rel="alternate" href="/atom.xml" title="hosch3n" type="application/atom+xml">
+
+
+<!-- Website favicon -->
+
+<link rel="shortcut icon" type="image/x-icon" href="/favicon.ico?v=3.0.0" />
+
+
+<!-- Canonical, good for google search engine -->
+<link rel="canonical" href="https://hosch3n.github.io/2026/05/10/DirtyFrag内核提权与容器逃逸途径/" />
+
+<!-- Fancybox styling -->
+
+<link rel="stylesheet" type="text/css" href="/lib/fancybox/jquery.fancybox.css" />
+
+
+<!-- MathJax (LaTeX) support -->
+
+
+<!-- Theme styling -->
+<link rel="stylesheet" type="text/css" href="/css/style.css?v=3.0.0" />
+
+<!-- Analytics and push -->
+
+
+
+<!-- Global site tag (gtag.js) - Google Analytics -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-445KCMY5EW"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+
+  function gtag() {
+    dataLayer.push(arguments);
+  }
+  gtag('js', new Date());
+
+  gtag('config', 'G-445KCMY5EW');
+</script>
+
+  
+
+
+
+<!-- LeanCloud Counter -->
+
+
+<script>
+  window.config = {"leancloud":{"app_id":null,"app_key":null,"server_url":null,"cdn":null},"toc":true,"fancybox":true,"latex":false};
+</script>
+  
+  <title>DirtyFrag内核提权与容器逃逸途径 - hosch3n</title>
+
+<meta name="generator" content="Hexo 8.1.1"></head>
+
+<body>
+  <div class="scrollPercentage"></div>
+  <div id="mobile-navbar" class="mobile-navbar">
+  <div class="mobile-header-logo">
+    <a href="/." class="logo">hosch3n</a>
+  </div>
+  <div class="mobile-navbar-icon">
+    <span></span>
+    <span></span>
+    <span></span>
+  </div>
+</div>
+
+<nav id="mobile-menu" class="mobile-menu slideout-menu">
+  <ul class="mobile-menu-list">
+    
+    <a href="/">
+      <li class="mobile-menu-item">
+        
+        
+        Home              </li>
+    </a>
+    
+    <a href="/tags/">
+      <li class="mobile-menu-item">
+        
+        
+        Tags              </li>
+    </a>
+    
+    <a href="/categories/">
+      <li class="mobile-menu-item">
+        
+        
+        Categories              </li>
+    </a>
+    
+    <a href="/about/">
+      <li class="mobile-menu-item">
+        
+        
+        About              </li>
+    </a>
+    
+  </ul>
+</nav>
+  <div class="container" id="mobile-panel">
+    <header id="header" class="header">
+      <div class="logo-wrapper">  
+  <a href="/." class="logo">hosch3n</a>  
+</div>  
+  
+<nav class="site-navbar">  
+    
+    <ul id="menu" class="menu">  
+        
+        <li class="menu-item">  
+          <a class="menu-item-link" href="/">  
+              
+              
+              Home  
+              
+          </a>  
+        </li>  
+        
+        <li class="menu-item">  
+          <a class="menu-item-link" href="/tags/">  
+              
+              
+              Tags  
+              
+          </a>  
+        </li>  
+        
+        <li class="menu-item">  
+          <a class="menu-item-link" href="/categories/">  
+              
+              
+              Categories  
+              
+          </a>  
+        </li>  
+        
+        <li class="menu-item">  
+          <a class="menu-item-link" href="/about/">  
+              
+              
+              About  
+              
+          </a>  
+        </li>  
+        
+    </ul>  
+    
+</nav>  
+
+    </header>
+    <main id="main" class="main">
+      <div class="content-wrapper">
+        <div id="content" class="content">
+          <article class="post">
+  <header class="post-header">
+    <h1 class="post-title">
+      
+      DirtyFrag内核提权与容器逃逸途径
+      
+    </h1>
+
+    <div class="post-meta">
+      <span class="post-time">
+        2026-05-10
+      </span>
+      
+      
+      <span class="post-category">
+        
+        <a href="/categories/System/">System</a>
+        
+      </span>
+      
+      
+    </div>
+  </header>
+
+  
+  <div class="post-toc" id="post-toc">
+    <h2 class="post-toc-title">Contents</h2>
+    <div class="post-toc-content">
+      <ol class="toc"><li class="toc-item toc-level-1"><a class="toc-link" href="#CVE-2026-43284"><span class="toc-number">1.</span> <span class="toc-text">CVE-2026-43284</span></a><ol class="toc-child"><li class="toc-item toc-level-2"><a class="toc-link" href="#xfrm-ESP%E9%A1%B5%E7%BC%93%E5%AD%98%E8%A6%86%E5%86%99"><span class="toc-number">1.1.</span> <span class="toc-text">xfrm-ESP页缓存覆写</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#Patch"><span class="toc-number">1.2.</span> <span class="toc-text">Patch</span></a></li></ol></li><li class="toc-item toc-level-1"><a class="toc-link" href="#CVE-2026-43500"><span class="toc-number">2.</span> <span class="toc-text">CVE-2026-43500</span></a><ol class="toc-child"><li class="toc-item toc-level-2"><a class="toc-link" href="#RxRPC%E9%A1%B5%E7%BC%93%E5%AD%98%E8%A6%86%E5%86%99"><span class="toc-number">2.1.</span> <span class="toc-text">RxRPC页缓存覆写</span></a></li></ol></li><li class="toc-item toc-level-1"><a class="toc-link" href="#Container-Escape"><span class="toc-number">3.</span> <span class="toc-text">Container Escape</span></a></li><li class="toc-item toc-level-1"><a class="toc-link" href="#Last-Word"><span class="toc-number">4.</span> <span class="toc-text">Last Word</span></a></li><li class="toc-item toc-level-1"><a class="toc-link" href="#Reference"><span class="toc-number">5.</span> <span class="toc-text">Reference</span></a></li></ol>
+    </div>
+  </div>
+  
+
+  <div class="post-content">
+    
+    <blockquote>
+<p>Electric Boogaloo是一个续集烂片的梗，《Copy Fail 2: Electric Boogaloo》就是指DirtyFrag</p>
+</blockquote>
+<p><img src="/images/linux_dirtyfrag.png" alt="图片由AI生成"></p>
+<h1 id="CVE-2026-43284"><a href="#CVE-2026-43284" class="headerlink" title="CVE-2026-43284"></a>CVE-2026-43284</h1><p>XFRM（Transform）是Linux内核中实现IPsec的框架，<code>XFRM</code>有管理召回范围的<code>SPD</code>（Security Policy Database）、定义处理方式的<code>SAD</code>（Security Association Database）数据库。</p>
+<p>处理方式有包含加解密的<code>ESP</code>协议（Encapsulating Security Payload）、只作校验的<code>AH</code>（Authentication Header）协议。为了兼容NAT穿透，<code>XFRM</code>会将<code>ESP</code>协议封装进UDP中（ESP-in-UDP）。</p>
+<p>Linux内核提供了一个Socket接口<code>NETLINK_XFRM</code>供用户态访问，通过<code>skb_to_sgvec</code>函数将<code>Socket Buffer（SKB）</code>结构体转换为<code>Scatterlist（SGL）</code>结构体，进行高效的<code>Zero-Copy</code>和<code>In-place</code>加解密。</p>
+<h2 id="xfrm-ESP页缓存覆写"><a href="#xfrm-ESP页缓存覆写" class="headerlink" title="xfrm-ESP页缓存覆写"></a>xfrm-ESP页缓存覆写</h2><p>通过与CopyFail相同的<code>splice(fd, pipe)</code>&amp;<code>splice(pipe, socket)</code>方式载入目标文件，改为使用<code>NETLINK_XFRM</code> Socket。</p>
+<figure class="highlight c"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br></pre></td><td class="code"><pre><span class="line"><span class="type">static</span> <span class="type">void</span> <span class="title function_">esp_input_set_header</span><span class="params">(<span class="keyword">struct</span> sk_buff *skb, __be32 *seqhi)</span></span><br><span class="line">&#123;</span><br><span class="line">        <span class="class"><span class="keyword">struct</span> <span class="title">xfrm_state</span> *<span class="title">x</span> =</span> xfrm_input_state(skb);</span><br><span class="line">        <span class="class"><span class="keyword">struct</span> <span class="title">ip_esp_hdr</span> *<span class="title">esph</span>;</span></span><br><span class="line"></span><br><span class="line">        <span class="comment">/* For ESN we move the header forward by 4 bytes to</span></span><br><span class="line"><span class="comment">         * accommodate the high bits.  We will move it back after</span></span><br><span class="line"><span class="comment">         * decryption.</span></span><br><span class="line"><span class="comment">         */</span></span><br><span class="line">        <span class="keyword">if</span> ((x-&gt;props.flags &amp; XFRM_STATE_ESN)) &#123;</span><br><span class="line">                esph = skb_push(skb, <span class="number">4</span>);</span><br><span class="line">                *seqhi = esph-&gt;spi;</span><br><span class="line">                esph-&gt;spi = esph-&gt;seq_no;</span><br><span class="line">                esph-&gt;seq_no = XFRM_SKB_CB(skb)-&gt;seq.input.hi;</span><br><span class="line">        &#125;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>具备<code>CAP_NET_ADMIN</code>权限时配置<code>SAD</code>规则，数据最终流向相同的<code>crypto_authenc_esn_decrypt</code>函数，<code>SKB-&gt;frags[]</code>会被映射到SGL指针，用户可控的Payload（seqno_lo）再次在<code>In-place</code>机制加持下完成对Page Cache的覆写。</p>
+<figure class="highlight c"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br></pre></td><td class="code"><pre><span class="line">udp_rcv(skb) </span><br><span class="line">  xfrm4_udp_encap_rcv(sk, skb)</span><br><span class="line">    xfrm_input(skb, IPPROTO_ESP, spi, <span class="number">0</span>)</span><br><span class="line">      esp_input(x, skb) </span><br><span class="line">        pskb_may_pull(skb, <span class="keyword">sizeof</span>(esp_hdr) + ivlen) </span><br><span class="line">        <span class="keyword">if</span> (!skb_cloned(skb) &amp;&amp; !skb_has_frag_list(skb))      <span class="comment">// Vulnerable branch: frag(page=P) preserved</span></span><br><span class="line">          <span class="keyword">goto</span> skip_cow;</span><br><span class="line">        esp_input_set_header(skb, seqhi)</span><br><span class="line">          skb_push(skb, <span class="number">4</span>);</span><br><span class="line">          esph-&gt;seq_no = XFRM_SKB_CB(skb)-&gt;seq.input.hi;</span><br><span class="line">        skb_to_sgvec(skb, sg, <span class="number">0</span>, skb-&gt;len)</span><br><span class="line">        aead_request_set_crypt(req, sg, sg, elen+ivlen, iv)</span><br><span class="line">        crypto_aead_decrypt(req)</span><br><span class="line">          crypto_authenc_esn_decrypt(req)</span><br><span class="line">            scatterwalk_map_and_copy(tmp+<span class="number">1</span>, dst, assoclen+cryptlen, <span class="number">4</span>, <span class="comment">/*out=*/</span><span class="number">1</span>)</span><br><span class="line">              <span class="built_in">memcpy</span>(page_address(P) + i*<span class="number">4</span>, &amp;tmp[<span class="number">1</span>], <span class="number">4</span>);      <span class="comment">// 4 byte STORE: page P[i*4..i*4+3] = patch_seqhi</span></span><br></pre></td></tr></table></figure>
+
+<h2 id="Patch"><a href="#Patch" class="headerlink" title="Patch"></a>Patch</h2><p><img src="/images/linux_dirtyfrag_xfrm_patch.png"></p>
+<p><code>Zero-Copy</code>场景下增加<code>SKBFL_SHARED_FRAG</code>标记，改为<code>Copy-on-Write</code>而非<code>In-place</code>方式进行加解密。</p>
+<h1 id="CVE-2026-43500"><a href="#CVE-2026-43500" class="headerlink" title="CVE-2026-43500"></a>CVE-2026-43500</h1><p>Andrew File System（AFS）是一种分布式文件系统，使用基于UDP的<code>RxRPC</code>网络协议。Linux内核集成并提供了了一个<code>AF_RXRPC</code> Socket接口供用户态访问。</p>
+<p><code>rxkad</code>是基于Kerberos v4的<code>RxRPC</code>协议安全机制，提供校验（<code>RXRPC_SECURITY_PLAIN</code>）、认证（<code>RXRPC_SECURITY_AUTH</code>）、加密（<code>RXRPC_SECURITY_ENCRYPT</code>）功能，采用基于<code>DES-pcbc</code>的<code>fcrypt</code>算法，密钥长度仅有56位。</p>
+<h2 id="RxRPC页缓存覆写"><a href="#RxRPC页缓存覆写" class="headerlink" title="RxRPC页缓存覆写"></a>RxRPC页缓存覆写</h2><p><code>rxkad</code>进行<code>pcbc(fcrypt)</code>解密时也会使用相同SGL（<code>In-place</code>），输入是目标文件、密钥可控、IV为0（<code>pcbc_decrypt(C, K, IV=0)</code>），需要通过暴破K来翻转目标文件字节实现篡改，shellcode理论爆破次数为<code>N*2^56</code>或更大，想实战中覆写shellcode来提权或者容器逃逸几乎不可能。</p>
+<p>因此作者选择了翻转<code>/etc/passwd</code>文件中root用户行部分字节的方式，降低暴破复杂度实现本地提权。</p>
+<figure class="highlight c"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br></pre></td><td class="code"><pre><span class="line"><span class="type">static</span> <span class="type">int</span> <span class="title function_">rxkad_verify_packet_1</span><span class="params">(<span class="keyword">struct</span> rxrpc_call *call, <span class="keyword">struct</span> sk_buff *skb,</span></span><br><span class="line"><span class="params">                                 <span class="type">rxrpc_seq_t</span> seq,</span></span><br><span class="line"><span class="params">                                 <span class="keyword">struct</span> skcipher_request *req)</span></span><br><span class="line">&#123;</span><br><span class="line"></span><br><span class="line">        [...]</span><br><span class="line"></span><br><span class="line">        <span class="comment">/* Decrypt the skbuff in-place.  <span class="doctag">TODO:</span> We really want to decrypt</span></span><br><span class="line"><span class="comment">         * directly into the target buffer.</span></span><br><span class="line"><span class="comment">         */</span></span><br><span class="line">        sg_init_table(sg, ARRAY_SIZE(sg));</span><br><span class="line">        ret = skb_to_sgvec(skb, sg, sp-&gt;offset, <span class="number">8</span>);</span><br><span class="line">        <span class="keyword">if</span> (unlikely(ret &lt; <span class="number">0</span>))</span><br><span class="line">                <span class="keyword">return</span> ret;</span><br><span class="line"></span><br><span class="line">        <span class="comment">/* start the decryption afresh */</span></span><br><span class="line">        <span class="built_in">memset</span>(&amp;iv, <span class="number">0</span>, <span class="keyword">sizeof</span>(iv));</span><br><span class="line"></span><br><span class="line">        skcipher_request_set_sync_tfm(req, call-&gt;conn-&gt;rxkad.cipher);</span><br><span class="line">        skcipher_request_set_callback(req, <span class="number">0</span>, <span class="literal">NULL</span>, <span class="literal">NULL</span>);</span><br><span class="line">        skcipher_request_set_crypt(req, sg, sg, <span class="number">8</span>, iv.x);     <span class="comment">// &lt;=[4]</span></span><br><span class="line">        ret = crypto_skcipher_decrypt(req);                   <span class="comment">// &lt;=[5]</span></span><br></pre></td></tr></table></figure>
+
+<h1 id="Container-Escape"><a href="#Container-Escape" class="headerlink" title="Container Escape"></a>Container Escape</h1><p>xfrm-ESP对于Payload受限少，但存在命名空间权限要求。RxRPC对于权限要求少，但Payload会受限于暴破复杂度只能篡改有限字节数。</p>
+<p>两个漏洞的结合利用可以规避部分AppArmor策略限制，扩大本地提权可攻击范围；但对于容器逃逸而言，xfrm-ESP需要满足命名空间系统调用条件，RxRPC只可能在一些极其特殊的场景下利用。</p>
+<h1 id="Last-Word"><a href="#Last-Word" class="headerlink" title="Last Word"></a>Last Word</h1><p>大家可以看看年初公布的CVE-2026-23060，会有一些有意思的发现。</p>
+<h1 id="Reference"><a href="#Reference" class="headerlink" title="Reference"></a>Reference</h1><ol>
+<li><p><a target="_blank" rel="noopener" href="https://github.com/V4bel/dirtyfrag">https://github.com/V4bel/dirtyfrag</a></p>
+</li>
+<li><p><a target="_blank" rel="noopener" href="https://github.com/0xdeadbeefnetwork/Copy_Fail2-Electric_Boogaloo">https://github.com/0xdeadbeefnetwork/Copy_Fail2-Electric_Boogaloo</a></p>
+</li>
+<li><p><a target="_blank" rel="noopener" href="https://github.com/Percivalll/Dirty-Frag-Kubernetes-PoC">https://github.com/Percivalll/Dirty-Frag-Kubernetes-PoC</a></p>
+</li>
+<li><p><a target="_blank" rel="noopener" href="https://github.com/torvalds/linux/commit/f4c50a4034e62ab75f1d5cdd191dd5f9c77fdff4">https://github.com/torvalds/linux/commit/f4c50a4034e62ab75f1d5cdd191dd5f9c77fdff4</a></p>
+</li>
+<li><p><a target="_blank" rel="noopener" href="https://github.com/advisories/GHSA-34wc-9m9j-23pc">https://github.com/advisories/GHSA-34wc-9m9j-23pc</a></p>
+</li>
+</ol>
+
+    
+  </div>
+
+  
+  <!-- Post Copyright -->
+
+<div class="post-copyright">
+  <p class="copyright-item">
+    <span>Author: </span>
+    <a href="https://hosch3n.github.io">hosch3n</a>
+  </p>
+  <p class="copyright-item">
+    <span>Link: </span>
+    <a href="https://hosch3n.github.io/2026/05/10/DirtyFrag%E5%86%85%E6%A0%B8%E6%8F%90%E6%9D%83%E4%B8%8E%E5%AE%B9%E5%99%A8%E9%80%83%E9%80%B8%E9%80%94%E5%BE%84/">https://hosch3n.github.io/2026/05/10/DirtyFrag%E5%86%85%E6%A0%B8%E6%8F%90%E6%9D%83%E4%B8%8E%E5%AE%B9%E5%99%A8%E9%80%83%E9%80%B8%E9%80%94%E5%BE%84/</a>
+  </p>
+  <p class="copyright-item">
+    <span>License: </span>
+    
+    <a rel="license" href="http://creativecommons.org/licenses/by-nc/4.0/" target="_blank">知识共享署名-非商业性使用 4.0 国际许可协议</a>
+  </p>
+</div>
+
+    
+
+  
+
+  
+  <footer class="post-footer">
+    
+    <div class="post-tags">
+      
+      <a href="/tags/Linux-Kernel/">Linux Kernel</a>
+      
+      <a href="/tags/Privilege-Escalation/">Privilege Escalation</a>
+      
+      <a href="/tags/Container-Escape/">Container Escape</a>
+      
+      <a href="/tags/RunC/">RunC</a>
+      
+      <a href="/tags/Dirty-Frag/">Dirty Frag</a>
+      
+    </div>
+    
+      
+  <nav class="post-nav">  
+      
+      
+      <a class="next" href="/2026/05/04/Linux%E5%86%85%E6%A0%B8%E6%8F%90%E6%9D%83%E4%B8%8E%E5%AE%B9%E5%99%A8%E9%80%83%E9%80%B8%E9%80%94%E5%BE%84/">  
+        <span class="next-text nav-default">Linux内核提权与容器逃逸途径</span>  
+        <span class="prev-text nav-mobile">Next</span>  
+        <i class="iconfont icon-right"></i>  
+      </a>  
+      
+  </nav>  
+  
+
+  </footer>
+  
+
+</article>
+        </div>
+          
+  <div class="comments" id="comments">  
+      
+  </div>  
+  
+
+      </div>
+    </main>
+    <footer id="footer" class="footer">
+      <!-- Social Links -->
+
+<div class="social-links">
+  
+  
+  
+  
+  <a href="mailto:hosch3n@protonmail.com" class="iconfont icon-email" title="email"></a>
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  <a target="_blank" rel="noopener" href="https://github.com/hosch3n" class="iconfont icon-github" title="github"></a>
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+  
+
+  
+  <a href="/atom.xml" class="iconfont icon-rss" title="rss"></a>
+  
+</div>
+
+
+
+<div class="copyright">
+  <span class="power-by">
+    Powered by <a class="hexo-link" target="_blank" rel="noopener" href="https://hexo.io/">Hexo</a>
+  </span>
+  <span class="division">|</span>
+  <span class="theme-info">
+    Theme -
+    <a class="theme-link" target="_blank" rel="noopener" href="https://github.com/ahonn/hexo-theme-even">Even</a>
+  </span>
+  <span class="division">|</span>
+  <span class="hosting-info">
+    Github Pages
+  </span>
+
+  <span class="copyright-year">
+    <span>
+      
+      &copy;
+      
+      1970 - 2026      
+    </span>
+
+    <span class="heart">
+      <i class="iconfont icon-heart"></i>
+    </span>
+
+    <span class="author">hosch3n</span>
+  </span>
+
+</div>
+    </footer>
+    <div class="back-to-top" id="back-to-top"> <i class="iconfont icon-up"></i> </div>
+  </div>
+    
+    
+    
+    
+    
+    
+    
+  
+
+  
+
+
+
+
+
+
+
+<script type="text/javascript" src="/lib/jquery/jquery.min.js"></script>
+
+
+
+<script type="text/javascript" src="/lib/slideout/slideout.js"></script>
+
+
+
+<script type="text/javascript" src="/lib/fancybox/jquery.fancybox.pack.js"></script>
+
+
+
+  <script type="text/javascript" src="/js/src/even.js?v=3.0.0"></script>
+</body>
+
+</html>
